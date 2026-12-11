@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets
+.env
+
+# Node
+node_modules/
+dist/
+
+# Uploaded media
+backend/media/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

@@ -1,0 +1,128 @@
+from django.conf import settings
+from django.db import models
+from django.utils.text import slugify
+
+
+class Tag(models.Model):
+    """Dietary/occasion labels: vegetarian, gluten-free, weeknight..."""
+    name = models.CharField(max_length=50, unique=True)
+    slug = models.SlugField(max_length=60, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Ingredient(models.Model):
+    """Each food exists once and is shared by every recipe that uses it."""
+    name = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def save(self, *args, **kwargs):
+        # "Yellow Onion " and "yellow onion" must be the same row
+        self.name = self.name.strip().lower()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
+
+
+class Recipe(models.Model):
+    class Course(models.TextChoices):
+        BREAKFAST = "breakfast", "Breakfast"
+        APPETIZER = "appetizer", "Appetizer"
+        MAIN = "main", "Main"
+        SIDE = "side", "Side"
+        DESSERT = "dessert", "Dessert"
+        DRINK = "drink", "Drink"
+
+    title = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=220, unique=True, blank=True)
+    description = models.TextField(blank=True)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recipes",
+    )
+    course = models.CharField(max_length=20, choices=Course.choices, default=Course.MAIN)
+    cuisine = models.CharField(max_length=50, blank=True)
+    prep_minutes = models.PositiveSmallIntegerField(default=0)
+    cook_minutes = models.PositiveSmallIntegerField(default=0)
+    servings = models.PositiveSmallIntegerField(default=4)
+    tags = models.ManyToManyField(Tag, blank=True, related_name="recipes")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def total_minutes(self):
+        return self.prep_minutes + self.cook_minutes
+
+    def save(self, *args, **kwargs):
+        # "Chili" -> "chili"; a second "Chili" -> "chili-2"
+        if not self.slug:
+            base = slugify(self.title)
+            slug, n = base, 2
+            while Recipe.objects.filter(slug=slug).exists():
+                slug, n = f"{base}-{n}", n + 1
+            self.slug = slug
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.title
+
+
+class RecipeIngredient(models.Model):
+    """One line of a recipe: '2 cup yellow onion, finely diced'."""
+    class Unit(models.TextChoices):
+        NONE = "", "(none)"          # "3 eggs"
+        TSP = "tsp", "tsp"
+        TBSP = "tbsp", "tbsp"
+        CUP = "cup", "cup"
+        FL_OZ = "fl oz", "fl oz"
+        ML = "ml", "ml"
+        L = "l", "l"
+        G = "g", "g"
+        KG = "kg", "kg"
+        OZ = "oz", "oz"
+        LB = "lb", "lb"
+        PINCH = "pinch", "pinch"
+        CLOVE = "clove", "clove"
+        CAN = "can", "can"
+
+    recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name="recipe_ingredients")
+    ingredient = models.ForeignKey(Ingredient, on_delete=models.PROTECT, related_name="used_in")
+    quantity = models.DecimalField(max_digits=7, decimal_places=3, null=True, blank=True)
+    unit = models.CharField(max_length=10, choices=Unit.choices, blank=True)
+    note = models.CharField(max_length=100, blank=True)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order"]
+
+    def __str__(self):
+        qty = f"{self.quantity.normalize():f} " if self.quantity is not None else ""
+        unit = f"{self.unit} " if self.unit else ""
+        note = f", {self.note}" if self.note else ""
+        return f"{qty}{unit}{self.ingredient}{note}"
+
+
+class Step(models.Model):
+    recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name="steps")
+    order = models.PositiveSmallIntegerField(default=0)
+    text = models.TextField()
+    timer_seconds = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["order"]
+
+    def __str__(self):
+        return f"Step {self.order}: {self.text[:40]}"

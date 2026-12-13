@@ -1,7 +1,8 @@
 from django.conf import settings
 from django.db import models
 from django.utils.text import slugify
-
+from pathlib import Path
+from uuid import uuid4
 
 class Tag(models.Model):
     """Dietary/occasion labels: vegetarian, gluten-free, weeknight..."""
@@ -29,6 +30,11 @@ class Ingredient(models.Model):
 
     def __str__(self):
         return self.name
+    
+def recipe_image_path(instance, filename):
+    # "IMG_2041.JPG" -> "recipes/3f9c2a...e1.jpg"
+    ext = Path(filename).suffix.lower()
+    return f"recipes/{uuid4().hex}{ext}"
 
 
 class Recipe(models.Model):
@@ -41,6 +47,7 @@ class Recipe(models.Model):
         DRINK = "drink", "Drink"
 
     title = models.CharField(max_length=200)
+    hero_image = models.ImageField(upload_to=recipe_image_path, blank=True)
     slug = models.SlugField(max_length=220, unique=True, blank=True)
     description = models.TextField(blank=True)
     author = models.ForeignKey(

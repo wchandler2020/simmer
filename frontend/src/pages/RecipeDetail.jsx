@@ -32,6 +32,9 @@ export default function RecipeDetail() {
     return (
         <article>
             <Link to="/" className="back-link">← All recipes</Link>
+            {recipe.hero_image && (
+                <img className="hero-photo" src={recipe.hero_image} alt={recipe.title} />
+            )}
             <p className="eyebrow">
                 {recipe.course}
                 {recipe.cuisine && ` · ${recipe.cuisine}`}

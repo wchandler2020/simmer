@@ -5,7 +5,13 @@ export default function RecipeCard({ recipe }) {
         <Link to={`/recipes/${recipe.slug}`} className="recipe-card">
             {/* Placeholder until real photos arrive in Phase 3 */}
             <div className="card-photo" aria-hidden="true">
-                {recipe.title.charAt(0)}
+                {recipe.hero_thumbnail ? (
+                    <img className="card-photo" src={recipe.hero_thumbnail} alt="" loading="lazy" />
+                ) : (
+                    <div className="card-photo" aria-hidden="true">
+                        {recipe.title.charAt(0)}
+                    </div>
+                )}
             </div>
             <div className="card-body">
                 <p className="eyebrow">

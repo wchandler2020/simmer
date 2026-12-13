@@ -1,0 +1,27 @@
+import { Link } from "react-router";
+
+export default function RecipeCard({ recipe }) {
+    return (
+        <Link to={`/recipes/${recipe.slug}`} className="recipe-card">
+            {/* Placeholder until real photos arrive in Phase 3 */}
+            <div className="card-photo" aria-hidden="true">
+                {recipe.title.charAt(0)}
+            </div>
+            <div className="card-body">
+                <p className="eyebrow">
+                    {recipe.course}
+                    {recipe.cuisine && ` · ${recipe.cuisine}`}
+                </p>
+                <h2 className="card-title">{recipe.title}</h2>
+                <p className="muted">
+                    {recipe.total_minutes} min · Serves {recipe.servings}
+                </p>
+                <ul className="tags">
+                    {recipe.tags.map((tag) => (
+                        <li key={tag}>{tag}</li>
+                    ))}
+                </ul>
+            </div>
+        </Link>
+    );
+}

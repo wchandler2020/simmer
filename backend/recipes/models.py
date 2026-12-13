@@ -4,6 +4,8 @@ from django.utils.text import slugify
 from pathlib import Path
 from uuid import uuid4
 
+from .images import process_upload
+
 class Tag(models.Model):
     """Dietary/occasion labels: vegetarian, gluten-free, weeknight..."""
     name = models.CharField(max_length=50, unique=True)
@@ -36,6 +38,9 @@ def recipe_image_path(instance, filename):
     ext = Path(filename).suffix.lower()
     return f"recipes/{uuid4().hex}{ext}"
 
+def recipe_thumb_path(instance, filename):
+    return f"recipes/thumbs/{uuid4().hex}.jpg"
+
 
 class Recipe(models.Model):
     class Course(models.TextChoices):
@@ -48,6 +53,7 @@ class Recipe(models.Model):
 
     title = models.CharField(max_length=200)
     hero_image = models.ImageField(upload_to=recipe_image_path, blank=True)
+    hero_thumbnail = models.ImageField(upload_to=recipe_thumb_path, blank=True, editable=False)
     slug = models.SlugField(max_length=220, unique=True, blank=True)
     description = models.TextField(blank=True)
     author = models.ForeignKey(
@@ -80,7 +86,14 @@ class Recipe(models.Model):
             slug, n = base, 2
             while Recipe.objects.filter(slug=slug).exists():
                 slug, n = f"{base}-{n}", n + 1
-            self.slug = slug
+            self.slug = slug     
+        # A freshly uploaded file isn't "committed" to storage yet. That's how we spot new uploads
+        if self.hero_image and not getattr(self.hero_image, "_committed", True):
+            main, thumb = process_upload(self.hero_image)
+            self.hero_image.save("hero.jpg", main, save=False)
+            self.hero_thumbnail.save("thumb.jpg", thumb, save=False)
+        elif not self.hero_image:
+            self.hero_thumbnail = ""  # photo cleared in admin -> clear the thumbnail
         super().save(*args, **kwargs)
 
     def __str__(self):

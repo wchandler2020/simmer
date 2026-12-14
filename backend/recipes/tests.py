@@ -67,9 +67,16 @@ def test_unknown_slug_is_404(client, db):
     assert client.get("/api/recipes/does-not-exist/").status_code == 404
 
 
-def test_api_is_read_only(client, seeded):
+def test_anonymous_users_cannot_write(client, seeded):
     res = client.post("/api/recipes/", {"title": "Hack"}, format="json")
-    assert res.status_code == 405  # Method Not Allowed
+    assert res.status_code == 401  # log in first
+
+
+def test_api_is_still_read_only_when_logged_in(client, seeded, django_user_model):
+    user = django_user_model.objects.create_user("cook", password="unused")
+    client.force_authenticate(user=user)
+    res = client.post("/api/recipes/", {"title": "Hack"}, format="json")
+    assert res.status_code == 405  # logged in, but no create endpoint yet (that's step 4.3)
 
 
 def test_list_avoids_n_plus_one(client, seeded, django_assert_max_num_queries):

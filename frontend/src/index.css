@@ -24,6 +24,9 @@ a {
 }
 
 .site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 1rem 1.5rem;
   background: #fff;
   border-bottom: 1px solid var(--line);
@@ -213,6 +216,87 @@ a {
   margin-top: 0.35rem;
   font-size: 0.8rem;
   color: var(--accent);
+}
+
+/* Header nav */
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.site-nav a {
+  text-decoration: none;
+}
+
+.button-link,
+button[type="submit"] {
+  padding: 0.5rem 1rem;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button[type="submit"]:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.link-button {
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Auth forms */
+.auth-form {
+  display: grid;
+  gap: 1rem;
+  max-width: 380px;
+  margin: 2rem auto;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.auth-form input {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 400;
+  background: #fff;
+}
+
+.auth-form input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.form-error {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  color: #8a1c1c;
+  background: #fbeaea;
+  border-radius: 8px;
+}
+
+.field-error {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: #8a1c1c;
 }
 
 @media (max-width: 720px) {

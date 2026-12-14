@@ -3,8 +3,10 @@ from django.db import models
 from django.utils.text import slugify
 from pathlib import Path
 from uuid import uuid4
+from django.db.models.signals import post_delete  # noqa: E402
+from django.dispatch import receiver  # noqa: E402
 
-from .images import process_upload
+from .images import process_upload, validate_image_upload
 
 class Tag(models.Model):
     """Dietary/occasion labels: vegetarian, gluten-free, weeknight..."""
@@ -52,7 +54,7 @@ class Recipe(models.Model):
         DRINK = "drink", "Drink"
 
     title = models.CharField(max_length=200)
-    hero_image = models.ImageField(upload_to=recipe_image_path, blank=True)
+    hero_image = models.ImageField(upload_to=recipe_image_path, blank=True, validators=[validate_image_upload])
     hero_thumbnail = models.ImageField(upload_to=recipe_thumb_path, blank=True, editable=False)
     slug = models.SlugField(max_length=220, unique=True, blank=True)
     description = models.TextField(blank=True)
@@ -80,6 +82,10 @@ class Recipe(models.Model):
         return self.prep_minutes + self.cook_minutes
 
     def save(self, *args, **kwargs):
+                # Remember the current files so we can delete them if they get replaced
+        old = None
+        if self.pk:
+            old = Recipe.objects.filter(pk=self.pk).values("hero_image", "hero_thumbnail").first()
         # "Chili" -> "chili"; a second "Chili" -> "chili-2"
         if not self.slug:
             base = slugify(self.title)
@@ -95,6 +101,12 @@ class Recipe(models.Model):
         elif not self.hero_image:
             self.hero_thumbnail = ""  # photo cleared in admin -> clear the thumbnail
         super().save(*args, **kwargs)
+        if old:
+            for field_name in ("hero_image", "hero_thumbnail"):
+                old_name = old[field_name]
+                current = getattr(self, field_name)
+                if old_name and old_name != current.name:
+                    current.storage.delete(old_name)
 
     def __str__(self):
         return self.title
@@ -146,3 +158,9 @@ class Step(models.Model):
 
     def __str__(self):
         return f"Step {self.order}: {self.text[:40]}"
+    
+@receiver(post_delete, sender=Recipe)
+def delete_recipe_images(sender, instance, **kwargs):
+    for f in (instance.hero_image, instance.hero_thumbnail):
+        if f:
+            f.storage.delete(f.name)

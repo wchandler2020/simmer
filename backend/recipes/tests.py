@@ -4,6 +4,15 @@ from rest_framework.test import APIClient
 
 from recipes.models import Ingredient
 
+from io import BytesIO
+
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
+
+from recipes.images import validate_image_upload
+from recipes.models import Recipe
+
 
 @pytest.fixture
 def client():
@@ -73,3 +82,101 @@ def test_ingredients_are_shared(seeded):
     salt = Ingredient.objects.filter(name="salt")
     assert salt.count() == 1
     assert salt.first().used_in.count() == 4
+    
+
+# ---------- Image pipeline ----------
+
+def make_image(size=(3000, 2000), fmt="JPEG", mode="RGB", exif=None):
+    """Build an in-memory image upload, like a browser would send."""
+    buf = BytesIO()
+    img = Image.new(mode, size, "orange")
+    kwargs = {"exif": exif} if exif is not None else {}
+    img.save(buf, format=fmt, **kwargs)
+    return SimpleUploadedFile(f"photo.{fmt.lower()}", buf.getvalue())
+
+
+def phone_exif(orientation=1):
+    exif = Image.Exif()
+    exif[0x0110] = "Test Phone"   # Model, standing in for all metadata, GPS included
+    exif[0x0112] = orientation    # Orientation
+    return exif
+
+
+def test_upload_is_resized_and_thumbnailed(db):
+    r = Recipe.objects.create(title="Big Photo", hero_image=make_image((3000, 2000)))
+    assert max(Image.open(r.hero_image.path).size) == 2048
+    assert max(Image.open(r.hero_thumbnail.path).size) == 600
+
+
+def test_all_metadata_is_removed(db):
+    upload = make_image(exif=phone_exif())
+    assert Image.open(upload).getexif()[0x0110] == "Test Phone"  # sanity: input HAS metadata
+    upload.seek(0)
+
+    r = Recipe.objects.create(title="Phone Photo", hero_image=upload)
+    assert dict(Image.open(r.hero_image.path).getexif()) == {}
+    assert dict(Image.open(r.hero_thumbnail.path).getexif()) == {}
+
+
+def test_phone_rotation_is_applied(db):
+    # Stored landscape, with EXIF saying "rotate 90° when displaying" -> must come out portrait
+    upload = make_image((300, 200), exif=phone_exif(orientation=6))
+    r = Recipe.objects.create(title="Sideways", hero_image=upload)
+    assert Image.open(r.hero_image.path).size == (200, 300)
+
+
+def test_transparent_png_becomes_jpeg(db):
+    r = Recipe.objects.create(title="Clear", hero_image=make_image((400, 400), "PNG", "RGBA"))
+    assert r.hero_image.name.endswith(".jpg")
+    assert Image.open(r.hero_image.path).mode == "RGB"
+
+
+def test_validator_accepts_jpeg():
+    validate_image_upload(make_image((400, 300)))  # no error
+
+
+def test_validator_rejects_oversized_file():
+    huge = SimpleUploadedFile("huge.jpg", b"x" * (10 * 1024 * 1024 + 1))
+    with pytest.raises(ValidationError, match="10 MB"):
+        validate_image_upload(huge)
+
+
+def test_validator_rejects_non_image():
+    fake = SimpleUploadedFile("recipe.jpg", b"definitely not a photo")
+    with pytest.raises(ValidationError, match="valid image"):
+        validate_image_upload(fake)
+
+
+def test_validator_rejects_gif_even_if_named_jpg():
+    gif = make_image((100, 100), "GIF")
+    gif.name = "sneaky.jpg"
+    with pytest.raises(ValidationError, match="JPEG, PNG, or WebP"):
+        validate_image_upload(gif)
+
+
+def test_model_runs_validator_on_full_clean(db):
+    r = Recipe(title="Bad Upload", hero_image=SimpleUploadedFile("x.jpg", b"nope"))
+    with pytest.raises(ValidationError):
+        r.full_clean()  # what admin and forms call before saving
+
+
+def test_replacing_photo_deletes_old_files(db):
+    r = Recipe.objects.create(title="Swap", hero_image=make_image((800, 600)))
+    old_main, old_thumb = r.hero_image.name, r.hero_thumbnail.name
+    storage = r.hero_image.storage
+
+    r.hero_image = make_image((600, 800))
+    r.save()
+
+    assert not storage.exists(old_main)
+    assert not storage.exists(old_thumb)
+    assert storage.exists(r.hero_image.name)
+
+
+def test_deleting_recipe_deletes_files(db):
+    r = Recipe.objects.create(title="Gone", hero_image=make_image((800, 600)))
+    names, storage = (r.hero_image.name, r.hero_thumbnail.name), r.hero_image.storage
+
+    r.delete()
+
+    assert not any(storage.exists(n) for n in names)

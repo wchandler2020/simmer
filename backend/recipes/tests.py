@@ -187,3 +187,148 @@ def test_deleting_recipe_deletes_files(db):
     r.delete()
 
     assert not any(storage.exists(n) for n in names)
+    
+# ---------- Writing recipes ----------
+
+@pytest.fixture
+def cook(db, django_user_model):
+    return django_user_model.objects.create_user("cook", password="unused")
+
+
+@pytest.fixture
+def other_cook(db, django_user_model):
+    return django_user_model.objects.create_user("other", password="unused")
+
+
+def as_user(user):
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+NEW_RECIPE = {
+    "title": "Weeknight Fried Rice",
+    "course": "main",
+    "cuisine": "Chinese",
+    "prep_minutes": 10,
+    "cook_minutes": 15,
+    "servings": 2,
+    "tags": ["Weeknight"],
+    "ingredients": [
+        {"ingredient": "Cooked Rice", "quantity": 3, "unit": "cup", "note": "day-old"},
+        {"ingredient": "Eggs", "quantity": 2},
+        {"ingredient": "soy sauce", "quantity": None, "note": "to taste"},
+    ],
+    "steps": [
+        {"text": "Scramble the eggs and set aside."},
+        {"text": "Fry the rice until crisp.", "timer_seconds": 300},
+    ],
+}
+
+
+def create_recipe(user, data=NEW_RECIPE):
+    return as_user(user).post("/api/recipes/", data, format="json")
+
+
+def test_logged_in_user_can_create_recipe(cook):
+    res = create_recipe(cook)
+    assert res.status_code == 201
+    body = res.json()
+    assert body["slug"] == "weeknight-fried-rice"
+    assert body["author"] == "cook"  # set from the token, not the request
+    assert [line["order"] for line in body["ingredients"]] == [1, 2, 3]
+    assert body["ingredients"][0]["display"] == "3 cup cooked rice, day-old"
+    assert [s["order"] for s in body["steps"]] == [1, 2]
+    assert body["tags"] == ["Weeknight"]
+
+
+def test_new_recipe_reuses_shared_ingredients(seeded, cook):
+    create_recipe(cook)
+    assert Ingredient.objects.filter(name="eggs").count() == 1  # same row as Shakshuka's eggs
+
+
+def test_create_requires_ingredients_and_steps(cook):
+    res = create_recipe(cook, {**NEW_RECIPE, "ingredients": [], "steps": []})
+    assert res.status_code == 400
+    assert {"ingredients", "steps"} <= res.json().keys()
+
+
+def test_create_rejects_unknown_unit(cook):
+    bad = {**NEW_RECIPE, "ingredients": [{"ingredient": "rice", "quantity": 1, "unit": "bucket"}]}
+    res = create_recipe(cook, bad)
+    assert res.status_code == 400
+    assert "ingredients" in res.json()
+
+
+def test_author_can_edit_and_lists_are_replaced(cook):
+    create_recipe(cook)
+    res = as_user(cook).patch(
+        "/api/recipes/weeknight-fried-rice/",
+        {"title": "Better Fried Rice", "ingredients": [{"ingredient": "rice", "quantity": 1, "unit": "cup"}]},
+        format="json",
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["title"] == "Better Fried Rice"
+    assert body["slug"] == "weeknight-fried-rice"  # URLs stay stable when the title changes
+    assert len(body["ingredients"]) == 1
+    assert len(body["steps"]) == 2  # not sent in the PATCH, so left alone
+
+
+def test_other_user_cannot_edit_or_delete(cook, other_cook):
+    create_recipe(cook)
+    intruder = as_user(other_cook)
+    assert intruder.patch("/api/recipes/weeknight-fried-rice/", {"title": "Mine now"}, format="json").status_code == 403
+    assert intruder.delete("/api/recipes/weeknight-fried-rice/").status_code == 403
+
+
+def test_author_can_delete(cook):
+    create_recipe(cook)
+    client = as_user(cook)
+    assert client.delete("/api/recipes/weeknight-fried-rice/").status_code == 204
+    assert client.get("/api/recipes/weeknight-fried-rice/").status_code == 404
+
+
+def test_nobody_can_edit_seed_recipes(seeded, cook):
+    res = as_user(cook).patch("/api/recipes/shakshuka/", {"title": "Hijacked"}, format="json")
+    assert res.status_code == 403
+
+
+def test_author_can_upload_photo(cook):
+    create_recipe(cook)
+    res = as_user(cook).post(
+        "/api/recipes/weeknight-fried-rice/photo/",
+        {"hero_image": make_image((1200, 900))},
+        format="multipart",
+    )
+    assert res.status_code == 200
+    assert res.json()["hero_thumbnail"]  # processed by the Phase 3 pipeline
+
+
+def test_photo_upload_rejects_gif(cook):
+    create_recipe(cook)
+    res = as_user(cook).post(
+        "/api/recipes/weeknight-fried-rice/photo/",
+        {"hero_image": make_image((100, 100), "GIF")},
+        format="multipart",
+    )
+    assert res.status_code == 400
+
+
+def test_other_user_cannot_upload_photo(cook, other_cook):
+    create_recipe(cook)
+    res = as_user(other_cook).post(
+        "/api/recipes/weeknight-fried-rice/photo/",
+        {"hero_image": make_image((800, 600))},
+        format="multipart",
+    )
+    assert res.status_code == 403
+
+
+def test_author_can_remove_photo(cook):
+    create_recipe(cook)
+    client = as_user(cook)
+    client.post("/api/recipes/weeknight-fried-rice/photo/", {"hero_image": make_image((800, 600))}, format="multipart")
+    res = client.delete("/api/recipes/weeknight-fried-rice/photo/")
+    assert res.status_code == 200
+    assert res.json()["hero_image"] is None

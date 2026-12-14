@@ -1,4 +1,10 @@
 from rest_framework import serializers
+from decimal import Decimal
+
+from django.db import transaction
+from django.utils.text import slugify
+
+from .models import Ingredient, Tag
 
 from .models import Recipe, RecipeIngredient, Step
 
@@ -43,3 +49,95 @@ class RecipeDetailSerializer(RecipeListSerializer):
             "prep_minutes", "cook_minutes", "author",
             "ingredients", "steps", "created_at", "updated_at",
         ]
+        
+        
+# ---------- Writing ----------
+
+class IngredientLineWriteSerializer(serializers.Serializer):
+    ingredient = serializers.CharField(max_length=100)
+    quantity = serializers.DecimalField(
+        max_digits=7, decimal_places=3, min_value=Decimal("0"), required=False, allow_null=True
+    )
+    unit = serializers.ChoiceField(
+        choices=RecipeIngredient.Unit.choices, required=False, allow_blank=True, default=""
+    )
+    note = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+
+
+class StepWriteSerializer(serializers.Serializer):
+    text = serializers.CharField()
+    timer_seconds = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
+
+class RecipeWriteSerializer(serializers.ModelSerializer):
+    ingredients = IngredientLineWriteSerializer(many=True, allow_empty=False)
+    steps = StepWriteSerializer(many=True, allow_empty=False)
+    tags = serializers.ListField(child=serializers.CharField(max_length=50), required=False)
+
+    class Meta:
+        model = Recipe
+        fields = [
+            "title", "description", "course", "cuisine",
+            "prep_minutes", "cook_minutes", "servings",
+            "tags", "ingredients", "steps",
+        ]
+
+    @transaction.atomic
+    def create(self, validated_data):
+        lines = validated_data.pop("ingredients")
+        steps = validated_data.pop("steps")
+        tag_names = validated_data.pop("tags", [])
+        recipe = Recipe.objects.create(**validated_data)  # includes author, from the view
+        self._save_children(recipe, lines, steps, tag_names)
+        return recipe
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        # On PATCH, a list that isn't sent stays as is (None = "leave alone")
+        lines = validated_data.pop("ingredients", None)
+        steps = validated_data.pop("steps", None)
+        tag_names = validated_data.pop("tags", None)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        self._save_children(instance, lines, steps, tag_names)
+        return instance
+
+    def _save_children(self, recipe, lines, steps, tag_names):
+        if lines is not None:
+            recipe.recipe_ingredients.all().delete()
+            RecipeIngredient.objects.bulk_create([
+                RecipeIngredient(
+                    recipe=recipe,
+                    ingredient=Ingredient.objects.get_or_create(name=line["ingredient"].strip().lower())[0],
+                    quantity=line.get("quantity"),
+                    unit=line.get("unit", ""),
+                    note=line.get("note", ""),
+                    order=position,
+                )
+                for position, line in enumerate(lines, start=1)
+            ])
+        if steps is not None:
+            recipe.steps.all().delete()
+            Step.objects.bulk_create([
+                Step(recipe=recipe, order=position, text=s["text"], timer_seconds=s.get("timer_seconds"))
+                for position, s in enumerate(steps, start=1)
+            ])
+        if tag_names is not None:
+            tags = [
+                Tag.objects.get_or_create(slug=slugify(name), defaults={"name": name.strip()})[0]
+                for name in tag_names
+                if name.strip()
+            ]
+            recipe.tags.set(tags)
+
+    def to_representation(self, instance):
+        # After saving, respond with the full recipe, the same shape the detail page reads
+        return RecipeDetailSerializer(instance, context=self.context).data
+
+
+class RecipePhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Recipe
+        fields = ["hero_image"]
+        extra_kwargs = {"hero_image": {"required": True, "allow_null": False}}

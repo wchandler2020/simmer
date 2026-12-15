@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-
 import { fetchRecipe } from "../api.js";
+import { useAuth } from "../auth/useAuth.js";
 
 export default function RecipeDetail() {
+    const { user } = useAuth();
     const { slug } = useParams();
     const [recipe, setRecipe] = useState(null);
     const [error, setError] = useState(null);
@@ -31,7 +32,12 @@ export default function RecipeDetail() {
 
     return (
         <article>
-            <Link to="/" className="back-link">← All recipes</Link>
+            <div className="detail-top">
+                <Link to="/" className="back-link">← All recipes</Link>
+                {user && user.username === recipe.author && (
+                    <Link to={`/recipes/${recipe.slug}/edit`} className="button-link">Edit recipe</Link>
+                )}
+            </div>
             {recipe.hero_image && (
                 <img className="hero-photo" src={recipe.hero_image} alt={recipe.title} />
             )}

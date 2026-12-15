@@ -5,6 +5,7 @@ import LoginPage from "./pages/LoginPage.jsx";
 import RecipeDetail from "./pages/RecipeDetail.jsx";
 import RecipeList from "./pages/RecipeList.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
+import RecipeFormPage from "./pages/RecipeFormPage.jsx";
 
 function SiteHeader() {
   const { user, loading, logout } = useAuth();
@@ -15,9 +16,11 @@ function SiteHeader() {
       <nav className="site-nav">
         {loading ? null : user ? (
           <>
+            <Link to="/recipes/new">New recipe</Link>
             <span className="muted">Hi, {user.username}</span>
             <button type="button" className="link-button" onClick={logout}>Log out</button>
           </>
+
         ) : (
           <>
             <Link to="/login">Log in</Link>
@@ -39,6 +42,8 @@ function App() {
           <Route path="/recipes/:slug" element={<RecipeDetail />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/recipes/new" element={<RecipeFormPage key="new" />} />
+          <Route path="/recipes/:slug/edit" element={<RecipeFormPage key="edit" />} />
           <Route path="*" element={<p className="status">Page not found.</p>} />
         </Routes>
       </main>

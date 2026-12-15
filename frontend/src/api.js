@@ -36,13 +36,14 @@ async function refreshAccess() {
 
 async function request(path, { method = "GET", body, retry = true } = {}) {
     const headers = {};
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const isForm = body instanceof FormData;
+    if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
     if (tokens.access) headers.Authorization = `Bearer ${tokens.access}`;
 
     const res = await fetch(`${API_URL}${path}`, {
         method,
         headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: body === undefined || isForm ? body : JSON.stringify(body),
     });
 
     // We sent a token and it was rejected (usually expired): refresh once, then retry
@@ -71,3 +72,13 @@ export const login = (username, password) =>
 export const register = (data) =>
     request("/api/auth/register/", { method: "POST", body: data, retry: false });
 export const fetchMe = () => request("/api/auth/me/");
+export const createRecipe = (data) => request("/api/recipes/", { method: "POST", body: data });
+export const updateRecipe = (slug, data) => request(`/api/recipes/${slug}/`, { method: "PUT", body: data });
+export const deleteRecipe = (slug) => request(`/api/recipes/${slug}/`, { method: "DELETE" });
+export const removeRecipePhoto = (slug) => request(`/api/recipes/${slug}/photo/`, { method: "DELETE" });
+
+export function uploadRecipePhoto(slug, file) {
+    const form = new FormData();
+    form.append("hero_image", file); // same field name the backend serializer expects
+    return request(`/api/recipes/${slug}/photo/`, { method: "POST", body: form });
+}

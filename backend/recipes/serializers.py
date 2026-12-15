@@ -1,12 +1,9 @@
 from rest_framework import serializers
 from decimal import Decimal
-
 from django.db import transaction
 from django.utils.text import slugify
+from .models import Ingredient, Tag, Recipe, RecipeIngredient, Step, Review
 
-from .models import Ingredient, Tag
-
-from .models import Recipe, RecipeIngredient, Step
 
 
 class RecipeIngredientSerializer(serializers.ModelSerializer):
@@ -30,14 +27,27 @@ class StepSerializer(serializers.ModelSerializer):
 class RecipeListSerializer(serializers.ModelSerializer):
     tags = serializers.SlugRelatedField(many=True, read_only=True, slug_field="name")
     total_minutes = serializers.IntegerField(read_only=True)
+    is_saved = serializers.SerializerMethodField()
+    avg_rating = serializers.SerializerMethodField()
+    review_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Recipe
         fields = [
             "slug", "title", "description", "hero_image", "hero_thumbnail", "course", "cuisine",
-            "total_minutes", "servings", "tags",
+            "total_minutes", "servings", "tags", "is_saved", "avg_rating", "review_count"
         ]
 
+    def get_is_saved(self, obj):
+        # Set by the view's queryset; recipes loaded any other way default to False
+        return getattr(obj, "is_saved", False)
+    
+    def get_avg_rating(self, obj):
+        avg = getattr(obj, "avg_rating", None)
+        return round(avg, 1) if avg is not None else None  # 4.333… -> 4.3; no reviews -> null
+
+    def get_review_count(self, obj):
+        return getattr(obj, "review_count", 0)
 
 class RecipeDetailSerializer(RecipeListSerializer):
     author = serializers.CharField(source="author.username", default=None, read_only=True)
@@ -141,3 +151,17 @@ class RecipePhotoSerializer(serializers.ModelSerializer):
         model = Recipe
         fields = ["hero_image"]
         extra_kwargs = {"hero_image": {"required": True, "allow_null": False}}
+        
+        
+class ReviewSerializer(serializers.ModelSerializer):
+    user = serializers.CharField(source="user.username", read_only=True)
+    is_mine = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Review
+        fields = ["id", "user", "rating", "comment", "created_at", "updated_at", "is_mine"]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def get_is_mine(self, obj):
+        request = self.context.get("request")
+        return bool(request and request.user.is_authenticated and obj.user_id == request.user.id)

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Ingredient, Recipe, RecipeIngredient, Step, Tag
+from .models import Ingredient, Recipe, RecipeIngredient, Step, Tag, SavedRecipe, Review
 
 
 class RecipeIngredientInline(admin.TabularInline):
@@ -32,3 +32,12 @@ class IngredientAdmin(admin.ModelAdmin):
 @admin.register(Tag)
 class TagAdmin(admin.ModelAdmin):
     prepopulated_fields = {"slug": ("name",)}
+    
+@admin.register(SavedRecipe)
+class SavedRecipeAdmin(admin.ModelAdmin):
+    list_display = ["user", "recipe", "created_at"]
+    
+@admin.register(Review)
+class ReviewAdmin(admin.ModelAdmin):
+    list_display = ["recipe", "user", "rating", "created_at"]
+    list_filter = ["rating"]

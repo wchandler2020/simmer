@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 
 import { fetchRecipes } from "../api.js";
 import RecipeCard from "../components/RecipeCard.jsx";
+import { useAuth } from "../auth/useAuth.js";
 
 export default function RecipeList() {
+    const { user } = useAuth();
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
 
@@ -15,7 +17,7 @@ export default function RecipeList() {
         return () => {
             ignore = true;
         };
-    }, []);
+    }, [user]);
 
     if (error) return <p className="status">Couldn't load recipes: {error}</p>;
     if (!data) return <p className="status">Loading recipes…</p>;

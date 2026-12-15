@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 from django.db.models.signals import post_delete  # noqa: E402
 from django.dispatch import receiver  # noqa: E402
+from django.core.validators import MaxValueValidator, MinValueValidator
 
 from .images import process_upload, validate_image_upload
 
@@ -158,6 +159,45 @@ class Step(models.Model):
 
     def __str__(self):
         return f"Step {self.order}: {self.text[:40]}"
+    
+
+class SavedRecipe(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_recipes"
+    )
+    recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name="saves")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "recipe"], name="unique_saved_recipe"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} saved {self.recipe}"
+    
+
+class Review(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews")
+    recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name="reviews")
+    rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    comment = models.TextField(blank=True, max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "recipe"], name="one_review_per_user_per_recipe"),
+            models.CheckConstraint(
+                condition=models.Q(rating__gte=1) & models.Q(rating__lte=5),
+                name="rating_between_1_and_5",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user} rated {self.recipe} {self.rating}/5"
     
 @receiver(post_delete, sender=Recipe)
 def delete_recipe_images(sender, instance, **kwargs):

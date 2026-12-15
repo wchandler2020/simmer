@@ -1,17 +1,14 @@
 import pytest
 from django.core.management import call_command
 from rest_framework.test import APIClient
-
-from recipes.models import Ingredient
-
+from recipes.models import Ingredient, SavedRecipe, Review
 from io import BytesIO
-
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
-
 from recipes.images import validate_image_upload
 from recipes.models import Recipe
+from django.db import IntegrityError
 
 
 @pytest.fixture
@@ -332,3 +329,142 @@ def test_author_can_remove_photo(cook):
     res = client.delete("/api/recipes/weeknight-fried-rice/photo/")
     assert res.status_code == 200
     assert res.json()["hero_image"] is None
+    
+
+# ---------- Recipe box ----------
+
+def test_save_and_unsave(seeded, cook):
+    client = as_user(cook)
+    assert client.post("/api/recipes/shakshuka/save/").json() == {"is_saved": True}
+    assert client.get("/api/recipes/shakshuka/").json()["is_saved"] is True
+
+    assert client.delete("/api/recipes/shakshuka/save/").json() == {"is_saved": False}
+    assert client.get("/api/recipes/shakshuka/").json()["is_saved"] is False
+
+
+def test_saving_twice_is_harmless(seeded, cook):
+    client = as_user(cook)
+    client.post("/api/recipes/shakshuka/save/")
+    client.post("/api/recipes/shakshuka/save/")
+    assert SavedRecipe.objects.filter(user=cook).count() == 1
+
+
+def test_anyone_logged_in_can_save_recipes_they_didnt_write(seeded, cook):
+    # Seed recipes have no author; saving must not require authorship
+    assert as_user(cook).post("/api/recipes/classic-guacamole/save/").status_code == 200
+
+
+def test_anonymous_cannot_save(client, seeded):
+    assert client.post("/api/recipes/shakshuka/save/").status_code == 401
+
+
+def test_recipe_box_shows_only_my_saves(seeded, cook, other_cook):
+    as_user(cook).post("/api/recipes/shakshuka/save/")
+    as_user(other_cook).post("/api/recipes/classic-guacamole/save/")
+
+    body = as_user(cook).get("/api/recipes/?saved=true").json()
+    assert body["count"] == 1
+    assert body["results"][0]["slug"] == "shakshuka"
+    assert body["results"][0]["is_saved"] is True
+
+
+def test_anonymous_sees_is_saved_false_and_empty_box(client, seeded):
+    cards = client.get("/api/recipes/").json()["results"]
+    assert all(card["is_saved"] is False for card in cards)
+    assert client.get("/api/recipes/?saved=true").json()["count"] == 0
+
+
+def test_database_blocks_duplicate_saves(seeded, cook):
+    recipe = Recipe.objects.get(slug="shakshuka")
+    SavedRecipe.objects.create(user=cook, recipe=recipe)
+    with pytest.raises(IntegrityError):
+        SavedRecipe.objects.create(user=cook, recipe=recipe)
+
+
+def test_logged_in_list_still_avoids_n_plus_one(seeded, cook, django_assert_max_num_queries):
+    client = as_user(cook)
+    with django_assert_max_num_queries(3):
+        client.get("/api/recipes/")
+        
+# ---------- Reviews ----------
+
+def review(user, slug="shakshuka", rating=5, comment=""):
+    return as_user(user).put(
+        f"/api/recipes/{slug}/reviews/", {"rating": rating, "comment": comment}, format="json"
+    )
+
+
+def test_user_can_review_a_recipe(seeded, cook):
+    res = review(cook, rating=5, comment="Perfect brunch.")
+    assert res.status_code == 201
+    assert res.json()["user"] == "cook"
+    detail = as_user(cook).get("/api/recipes/shakshuka/").json()
+    assert detail["avg_rating"] == 5.0
+    assert detail["review_count"] == 1
+
+
+def test_second_review_updates_instead_of_duplicating(seeded, cook):
+    review(cook, rating=5)
+    res = review(cook, rating=3)
+    assert res.status_code == 200  # updated, not created
+    assert Review.objects.filter(user=cook).count() == 1
+    assert as_user(cook).get("/api/recipes/shakshuka/").json()["avg_rating"] == 3.0
+
+
+def test_average_across_users_and_unreviewed_recipes(seeded, cook, other_cook):
+    review(cook, rating=5)
+    review(other_cook, rating=2)
+    cards = {c["slug"]: c for c in APIClient().get("/api/recipes/").json()["results"]}
+    assert cards["shakshuka"]["avg_rating"] == 3.5
+    assert cards["shakshuka"]["review_count"] == 2
+    assert cards["classic-guacamole"]["avg_rating"] is None
+    assert cards["classic-guacamole"]["review_count"] == 0
+
+
+def test_rating_must_be_between_1_and_5(seeded, cook):
+    assert review(cook, rating=0).status_code == 400
+    assert review(cook, rating=6).status_code == 400
+
+
+def test_cannot_review_own_recipe(cook):
+    create_recipe(cook)
+    assert review(cook, slug="weeknight-fried-rice").status_code == 403
+
+
+def test_anyone_can_read_reviews_but_only_users_can_write(client, seeded, cook):
+    review(cook, comment="Loved it")
+    res = client.get("/api/recipes/shakshuka/reviews/")
+    assert res.status_code == 200
+    assert res.json()["results"][0]["comment"] == "Loved it"
+    assert res.json()["mine"] is None
+    assert client.put("/api/recipes/shakshuka/reviews/", {"rating": 4}, format="json").status_code == 401
+
+
+def test_user_can_delete_their_review(seeded, cook):
+    review(cook)
+    assert as_user(cook).delete("/api/recipes/shakshuka/reviews/").status_code == 204
+    detail = as_user(cook).get("/api/recipes/shakshuka/").json()
+    assert detail["review_count"] == 0
+    assert detail["avg_rating"] is None
+
+
+def test_review_list_marks_mine(seeded, cook, other_cook):
+    review(cook, rating=4)
+    review(other_cook, rating=2)
+    body = as_user(cook).get("/api/recipes/shakshuka/reviews/").json()
+    assert body["mine"]["rating"] == 4
+    assert [r["is_mine"] for r in body["results"]].count(True) == 1
+
+
+def test_database_rejects_out_of_range_rating(seeded, cook):
+    recipe = Recipe.objects.get(slug="shakshuka")
+    with pytest.raises(IntegrityError):
+        Review.objects.create(user=cook, recipe=recipe, rating=9)  # skips validators; the CheckConstraint still stops it
+
+
+def test_list_with_ratings_avoids_n_plus_one(seeded, cook, other_cook, django_assert_max_num_queries):
+    for slug in ("shakshuka", "classic-guacamole", "chocolate-chip-cookies"):
+        review(cook, slug=slug, rating=4)
+        review(other_cook, slug=slug, rating=5)
+    with django_assert_max_num_queries(3):
+        as_user(cook).get("/api/recipes/")

@@ -2,12 +2,16 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { fetchRecipe } from "../api.js";
 import { useAuth } from "../auth/useAuth.js";
+import SaveButton from "../components/SaveButton.jsx";
+import Reviews from "../components/Reviews.jsx";
+import Stars from "../components/Stars.jsx";
 
 export default function RecipeDetail() {
     const { user } = useAuth();
     const { slug } = useParams();
     const [recipe, setRecipe] = useState(null);
     const [error, setError] = useState(null);
+    const [reloadKey, setReloadKey] = useState(0);
 
     useEffect(() => {
         let ignore = false;
@@ -17,7 +21,7 @@ export default function RecipeDetail() {
         return () => {
             ignore = true;
         };
-    }, [slug]);
+    }, [slug, user, reloadKey]);
 
     if (error === "notfound") {
         return (
@@ -32,11 +36,20 @@ export default function RecipeDetail() {
 
     return (
         <article>
-            <div className="detail-top">
+            {/* <div className="detail-top">
                 <Link to="/" className="back-link">← All recipes</Link>
                 {user && user.username === recipe.author && (
                     <Link to={`/recipes/${recipe.slug}/edit`} className="button-link">Edit recipe</Link>
                 )}
+            </div> */}
+            <div className="detail-top">
+                <Link to="/" className="back-link">← All recipes</Link>
+                <div className="detail-actions">
+                    <SaveButton key={String(recipe.is_saved)} slug={recipe.slug} initialSaved={recipe.is_saved} />
+                    {user && user.username === recipe.author && (
+                        <Link to={`/recipes/${recipe.slug}/edit`} className="button-link">Edit recipe</Link>
+                    )}
+                </div>
             </div>
             {recipe.hero_image && (
                 <img className="hero-photo" src={recipe.hero_image} alt={recipe.title} />
@@ -46,6 +59,7 @@ export default function RecipeDetail() {
                 {recipe.cuisine && ` · ${recipe.cuisine}`}
             </p>
             <h1 className="page-title">{recipe.title}</h1>
+            <Stars value={recipe.avg_rating} count={recipe.review_count} />
             {recipe.description && <p className="lede">{recipe.description}</p>}
 
             <dl className="meta">
@@ -78,6 +92,7 @@ export default function RecipeDetail() {
                     </ol>
                 </section>
             </div>
+            <Reviews slug={recipe.slug} recipeAuthor={recipe.author} onChange={() => setReloadKey((k) => k + 1)} />
         </article>
     );
 }

@@ -82,3 +82,10 @@ export function uploadRecipePhoto(slug, file) {
     form.append("hero_image", file); // same field name the backend serializer expects
     return request(`/api/recipes/${slug}/photo/`, { method: "POST", body: form });
 }
+
+export const saveRecipe = (slug) => request(`/api/recipes/${slug}/save/`, { method: "POST" });
+export const unsaveRecipe = (slug) => request(`/api/recipes/${slug}/save/`, { method: "DELETE" });
+export const fetchSavedRecipes = (page = 1) => request(`/api/recipes/?saved=true&page=${page}`);
+export const fetchReviews = (slug, page = 1) => request(`/api/recipes/${slug}/reviews/?page=${page}`);
+export const saveReview = (slug, data) => request(`/api/recipes/${slug}/reviews/`, { method: "PUT", body: data });
+export const deleteReview = (slug) => request(`/api/recipes/${slug}/reviews/`, { method: "DELETE" });

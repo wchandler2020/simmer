@@ -5,6 +5,8 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from .models import Recipe, RecipeIngredient, SavedRecipe, Review
 from .permissions import IsAuthorOrReadOnly
+from django.contrib.postgres.search import SearchQuery, SearchRank
+from django.db.models import F
 from .serializers import (
     RecipeDetailSerializer,
     RecipeListSerializer,
@@ -32,8 +34,14 @@ class RecipeViewSet(viewsets.ModelViewSet):
             avg_rating=Avg("reviews__rating"),
             review_count=Count("reviews", distinct=True),
         )
+        ordering = ["-created_at", "-id"]
+        q = self.request.query_params.get("q", "").strip()
+        if q:
+            query = SearchQuery(q, search_type="websearch", config="english")
+            qs = qs.filter(search_vector=query).annotate(rank=SearchRank(F("search_vector"), query))
+            ordering = ["-rank", *ordering]  # best match first; newest breaks ties
+            
         user = self.request.user
-
         if user.is_authenticated:
             # One extra column, computed inside the same SQL query: "does this user have a save row?"
             qs = qs.annotate(
@@ -54,7 +62,8 @@ class RecipeViewSet(viewsets.ModelViewSet):
                 ),
                 "steps",
             )
-        return qs.order_by("-created_at", "-id")
+            
+        return qs.order_by(*ordering)
 
     def get_serializer_class(self):
         if self.action in ("create", "update", "partial_update"):

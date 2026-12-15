@@ -468,3 +468,50 @@ def test_list_with_ratings_avoids_n_plus_one(seeded, cook, other_cook, django_as
         review(other_cook, slug=slug, rating=5)
     with django_assert_max_num_queries(3):
         as_user(cook).get("/api/recipes/")
+        
+# ---------- Search ----------
+
+def search(query, client=None):
+    client = client or APIClient()
+    return [r["slug"] for r in client.get("/api/recipes/", {"q": query}).json()["results"]]
+
+
+def test_search_finds_title(seeded):
+    assert search("shakshuka")[0] == "shakshuka"
+
+
+def test_search_finds_ingredients(seeded):
+    assert search("avocado") == ["classic-guacamole"]  # "ripe avocados" stems to "avocado"
+
+
+def test_search_understands_word_forms(seeded):
+    assert "lemon-garlic-roast-chicken" in search("roasting")  # roasting -> roast
+
+
+def test_title_matches_rank_above_ingredient_matches(seeded):
+    # Garlic is in the chicken's TITLE but only in Shakshuka's INGREDIENTS
+    assert search("garlic") == ["lemon-garlic-roast-chicken", "shakshuka"]
+
+
+def test_search_supports_exclusion(seeded):
+    assert search("garlic -lemon") == ["shakshuka"]
+
+
+def test_search_with_no_matches(seeded):
+    assert search("lasagna") == []
+
+
+def test_new_recipe_is_searchable(cook):
+    create_recipe(cook)
+    assert search("soy") == ["weeknight-fried-rice"]  # indexed after its ingredients were saved
+
+
+def test_edited_recipe_is_reindexed(cook):
+    create_recipe(cook)
+    as_user(cook).patch("/api/recipes/weeknight-fried-rice/", {"title": "Kimchi Fried Rice"}, format="json")
+    assert search("kimchi") == ["weeknight-fried-rice"]
+
+
+def test_search_avoids_n_plus_one(seeded, django_assert_max_num_queries):
+    with django_assert_max_num_queries(3):
+        APIClient().get("/api/recipes/", {"q": "garlic"})

@@ -181,6 +181,7 @@ class Command(BaseCommand):
                 text, timer = step if isinstance(step, tuple) else (step, None)
                 Step.objects.create(recipe=recipe, order=order, text=text, timer_seconds=timer)
 
+            recipe.refresh_search_vector() 
             added += 1
             self.stdout.write(self.style.SUCCESS(f"  added  {data['title']}"))
 

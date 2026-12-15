@@ -99,6 +99,7 @@ class RecipeWriteSerializer(serializers.ModelSerializer):
         tag_names = validated_data.pop("tags", [])
         recipe = Recipe.objects.create(**validated_data)  # includes author, from the view
         self._save_children(recipe, lines, steps, tag_names)
+        recipe.refresh_search_vector()
         return recipe
 
     @transaction.atomic
@@ -111,6 +112,7 @@ class RecipeWriteSerializer(serializers.ModelSerializer):
             setattr(instance, attr, value)
         instance.save()
         self._save_children(instance, lines, steps, tag_names)
+        instance.refresh_search_vector()
         return instance
 
     def _save_children(self, recipe, lines, steps, tag_names):

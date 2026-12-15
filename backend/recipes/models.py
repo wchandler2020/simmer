@@ -7,6 +7,12 @@ from django.db.models.signals import post_delete  # noqa: E402
 from django.dispatch import receiver  # noqa: E402
 from django.core.validators import MaxValueValidator, MinValueValidator
 
+from django.contrib.postgres.aggregates import StringAgg
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector, SearchVectorField
+from django.db.models import OuterRef, Subquery, Value
+from django.db.models.functions import Coalesce
+
 from .images import process_upload, validate_image_upload
 
 class Tag(models.Model):
@@ -59,6 +65,7 @@ class Recipe(models.Model):
     hero_thumbnail = models.ImageField(upload_to=recipe_thumb_path, blank=True, editable=False)
     slug = models.SlugField(max_length=220, unique=True, blank=True)
     description = models.TextField(blank=True)
+    search_vector = SearchVectorField(null=True, editable=False)
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -77,10 +84,32 @@ class Recipe(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [GinIndex(fields=["search_vector"], name="recipe_search_idx")]
 
     @property
     def total_minutes(self):
         return self.prep_minutes + self.cook_minutes
+    
+    def refresh_search_vector(self):
+        """Rebuild this recipe's search index from its title, description and ingredient names.
+        Call AFTER ingredients are saved; they live in another table."""
+        ingredient_names = (
+            RecipeIngredient.objects.filter(recipe=OuterRef("pk"))
+            .values("recipe")
+            .annotate(names=StringAgg("ingredient__name", delimiter=" "))
+            .values("names")
+        )
+        Recipe.objects.filter(pk=self.pk).update(
+            search_vector=(
+                SearchVector("title", weight="A", config="english")
+                + SearchVector("description", weight="B", config="english")
+                + SearchVector(
+                    Coalesce(Subquery(ingredient_names), Value(""), output_field=models.TextField()),
+                    weight="C",
+                    config="english",
+                )
+            )
+        )
 
     def save(self, *args, **kwargs):
                 # Remember the current files so we can delete them if they get replaced

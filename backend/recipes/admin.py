@@ -22,6 +22,10 @@ class RecipeAdmin(admin.ModelAdmin):
     prepopulated_fields = {"slug": ("title",)}
     filter_horizontal = ["tags"]
     inlines = [RecipeIngredientInline, StepInline]
+    
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)  # inline ingredients and steps are saved here
+        form.instance.refresh_search_vector()
 
 
 @admin.register(Ingredient)

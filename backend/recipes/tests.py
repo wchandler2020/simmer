@@ -564,3 +564,55 @@ def test_filter_options(client, seeded):
 def test_filtered_list_avoids_n_plus_one(seeded, django_assert_max_num_queries):
     with django_assert_max_num_queries(3):
         APIClient().get("/api/recipes/", {"tag": "vegetarian", "max_time": "60"})
+        
+# ---------- Pantry search ----------
+
+def pantry(have, **params):
+    return APIClient().get("/api/recipes/", {"have": have, **params}).json()["results"]
+
+
+def test_pantry_ranks_by_ingredients_used(seeded):
+    # Chicken uses chicken, lemon AND garlic (3); Shakshuka only uses garlic (1)
+    results = pantry("chicken, lemon, garlic")
+    assert [r["slug"] for r in results] == ["lemon-garlic-roast-chicken", "shakshuka"]
+
+
+def test_pantry_reports_have_total_and_missing(seeded):
+    chicken = pantry("chicken,lemon,garlic")[0]
+    assert chicken["pantry"]["have"] == 3
+    assert chicken["pantry"]["total"] == 7
+    assert "olive oil" in chicken["pantry"]["missing"]
+    assert "garlic" not in chicken["pantry"]["missing"]
+
+
+def test_pantry_matches_word_starts_and_plurals(seeded):
+    assert {r["slug"] for r in pantry("egg")} == {"shakshuka", "chocolate-chip-cookies"}  # egg -> eggs
+    assert {r["slug"] for r in pantry("onion")} == {"shakshuka", "classic-guacamole"}  # yellow + red onion
+
+
+def test_pantry_ties_go_to_fewer_missing(seeded):
+    # Both use eggs (1 match); cookies need 8 more, Shakshuka 9 more
+    assert [r["slug"] for r in pantry("eggs")] == ["chocolate-chip-cookies", "shakshuka"]
+
+
+def test_pantry_with_no_matches(seeded):
+    assert pantry("caviar") == []
+
+
+def test_pantry_combines_with_filters(seeded):
+    assert [r["slug"] for r in pantry("eggs", course="breakfast")] == ["shakshuka"]
+
+
+def test_pantry_rejects_too_many_ingredients(client, seeded):
+    too_many = ",".join(f"item{i}" for i in range(11))
+    assert client.get("/api/recipes/", {"have": too_many}).status_code == 400
+
+
+def test_normal_list_has_no_pantry_info(client, seeded):
+    assert all(r["pantry"] is None for r in client.get("/api/recipes/").json()["results"])
+
+
+def test_pantry_search_query_count(seeded, django_assert_max_num_queries):
+    # ingredient match + count + page + tags + ingredient lines = 5, however many recipes match
+    with django_assert_max_num_queries(5):
+        APIClient().get("/api/recipes/", {"have": "eggs,garlic,onion"})

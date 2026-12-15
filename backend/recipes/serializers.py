@@ -30,12 +30,13 @@ class RecipeListSerializer(serializers.ModelSerializer):
     is_saved = serializers.SerializerMethodField()
     avg_rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
+    pantry = serializers.SerializerMethodField()
 
     class Meta:
         model = Recipe
         fields = [
             "slug", "title", "description", "hero_image", "hero_thumbnail", "course", "cuisine",
-            "total_minutes", "servings", "tags", "is_saved", "avg_rating", "review_count"
+            "total_minutes", "servings", "tags", "is_saved", "avg_rating", "review_count", "pantry"
         ]
 
     def get_is_saved(self, obj):
@@ -48,6 +49,17 @@ class RecipeListSerializer(serializers.ModelSerializer):
 
     def get_review_count(self, obj):
         return getattr(obj, "review_count", 0)
+    
+    def get_pantry(self, obj):
+        pantry_ids = self.context.get("pantry_ids")
+        if pantry_ids is None:
+            return None  # not a pantry search
+        missing = [
+            line.ingredient.name
+            for line in obj.recipe_ingredients.all()  # prefetched, so no extra queries
+            if line.ingredient_id not in pantry_ids
+        ]
+        return {"have": obj.have_count, "total": obj.total_count, "missing": missing}
 
 class RecipeDetailSerializer(RecipeListSerializer):
     author = serializers.CharField(source="author.username", default=None, read_only=True)

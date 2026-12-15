@@ -1,9 +1,11 @@
-from django.db.models import Avg, BooleanField, Count, Exists, OuterRef, Prefetch, Value
+import re
+from django.db.models import Avg, BooleanField, Count, Exists, OuterRef, Prefetch, Value, Q, Subquery
+from django.db.models.functions import Coalesce
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
-from .models import Recipe, RecipeIngredient, SavedRecipe, Review, Tag
+from .models import Recipe, RecipeIngredient, SavedRecipe, Review, Tag, Ingredient
 from .permissions import IsAuthorOrReadOnly
 from django.contrib.postgres.search import SearchQuery, SearchRank
 from django.db.models import F
@@ -18,6 +20,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 
 class RecipeViewSet(viewsets.ModelViewSet):
+    pantry_ids = None  # set by get_queryset when ?have
     lookup_field = "slug"
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
     # def get_queryset(self):
@@ -67,6 +70,47 @@ class RecipeViewSet(viewsets.ModelViewSet):
 
             for tag in params.getlist("tag"):  # each tag narrows further: vegetarian AND gluten-free
                 qs = qs.filter(tags__slug=tag)
+            
+            have = [t.strip().lower() for t in params.get("have", "").split(",") if t.strip()]
+
+            if have:
+                if len(have) > 10:
+                    raise ValidationError({"have": "List up to 10 ingredients."})
+
+                # Which shared Ingredient rows match what's in your kitchen? (\m = start of a word)
+                matched = Q()
+                for term in have:
+                    matched |= Q(name__iregex=rf"\m{re.escape(term)}")
+                self.pantry_ids = set(Ingredient.objects.filter(matched).values_list("id", flat=True))
+
+                if not self.pantry_ids:
+                    qs = qs.none()  # nothing in the database matches anything you have
+                else:
+                    lines = RecipeIngredient.objects.filter(recipe=OuterRef("pk"))
+                    qs = (
+                        qs.annotate(
+                            have_count=Coalesce(
+                                Subquery(
+                                    lines.filter(ingredient_id__in=self.pantry_ids)
+                                    .values("recipe").annotate(c=Count("id")).values("c")
+                                ),
+                                0,
+                            ),
+                            total_count=Coalesce(
+                                Subquery(lines.values("recipe").annotate(c=Count("id")).values("c")),
+                                0,
+                            ),
+                        )
+                        .annotate(missing_count=F("total_count") - F("have_count"))
+                        .filter(have_count__gt=0)
+                        .prefetch_related(
+                            Prefetch(
+                                "recipe_ingredients",
+                                queryset=RecipeIngredient.objects.select_related("ingredient"),
+                            )
+                        )
+                    )
+                    ordering = ["-have_count", "missing_count", *ordering]
 
         user = self.request.user
 
@@ -100,6 +144,11 @@ class RecipeViewSet(viewsets.ModelViewSet):
         if self.action == "retrieve":
             return RecipeDetailSerializer
         return RecipeListSerializer
+    
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["pantry_ids"] = self.pantry_ids  # lets the serializer list what's missing
+        return context
 
     def perform_create(self, serializer):
         # The author is whoever is logged in, never something the client sends

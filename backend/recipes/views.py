@@ -19,21 +19,20 @@ from .serializers import (
 from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 
+PANTRY_STAPLES = [
+        "salt", "kosher salt", "sea salt",
+        "black pepper", "pepper",
+        "olive oil", "vegetable oil", "canola oil", "oil",
+        "water",
+    ]
+
 class RecipeViewSet(viewsets.ModelViewSet):
     pantry_ids = None  # set by get_queryset when ?have
+    pantry_staple_ids = set()
     lookup_field = "slug"
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
-    # def get_queryset(self):
-    #     qs = Recipe.objects.prefetch_related("tags")
-    #     if self.action == "retrieve":
-    #         qs = qs.select_related("author").prefetch_related(
-    #             Prefetch(
-    #                 "recipe_ingredients",
-    #                 queryset=RecipeIngredient.objects.select_related("ingredient"),
-    #             ),
-    #             "steps",
-    #         )
-    #     return qs
+    # Things nearly every kitchen has. Exact names only: "pepper" must not swallow "red bell pepper".
+    
     def get_queryset(self):
         qs = Recipe.objects.prefetch_related("tags").annotate(
             avg_rating=Avg("reviews__rating"),
@@ -70,9 +69,8 @@ class RecipeViewSet(viewsets.ModelViewSet):
 
             for tag in params.getlist("tag"):  # each tag narrows further: vegetarian AND gluten-free
                 qs = qs.filter(tags__slug=tag)
-            
+                
             have = [t.strip().lower() for t in params.get("have", "").split(",") if t.strip()]
-
             if have:
                 if len(have) > 10:
                     raise ValidationError({"have": "List up to 10 ingredients."})
@@ -83,10 +81,18 @@ class RecipeViewSet(viewsets.ModelViewSet):
                     matched |= Q(name__iregex=rf"\m{re.escape(term)}")
                 self.pantry_ids = set(Ingredient.objects.filter(matched).values_list("id", flat=True))
 
+                # Staples are assumed on hand: left out of have/total, never "missing"
+                if params.get("staples", "true").lower() != "false":
+                    self.pantry_staple_ids = set(
+                        Ingredient.objects.filter(name__in=PANTRY_STAPLES).values_list("id", flat=True)
+                    )
+
                 if not self.pantry_ids:
-                    qs = qs.none()  # nothing in the database matches anything you have
+                    qs = qs.none()
                 else:
                     lines = RecipeIngredient.objects.filter(recipe=OuterRef("pk"))
+                    if self.pantry_staple_ids:
+                        lines = lines.exclude(ingredient_id__in=self.pantry_staple_ids)
                     qs = (
                         qs.annotate(
                             have_count=Coalesce(
@@ -111,7 +117,7 @@ class RecipeViewSet(viewsets.ModelViewSet):
                         )
                     )
                     ordering = ["-have_count", "missing_count", *ordering]
-
+            
         user = self.request.user
 
         user = self.request.user
@@ -148,6 +154,7 @@ class RecipeViewSet(viewsets.ModelViewSet):
     def get_serializer_context(self):
         context = super().get_serializer_context()
         context["pantry_ids"] = self.pantry_ids  # lets the serializer list what's missing
+        context["pantry_staple_ids"] = self.pantry_staple_ids
         return context
 
     def perform_create(self, serializer):

@@ -54,12 +54,15 @@ class RecipeListSerializer(serializers.ModelSerializer):
         pantry_ids = self.context.get("pantry_ids")
         if pantry_ids is None:
             return None  # not a pantry search
-        missing = [
-            line.ingredient.name
-            for line in obj.recipe_ingredients.all()  # prefetched, so no extra queries
-            if line.ingredient_id not in pantry_ids
-        ]
-        return {"have": obj.have_count, "total": obj.total_count, "missing": missing}
+        staple_ids = self.context.get("pantry_staple_ids") or set()
+        missing, assumed = [], []
+        for line in obj.recipe_ingredients.all():  # prefetched, so no extra queries
+            name = line.ingredient.name
+            if line.ingredient_id in staple_ids:
+                assumed.append(name)
+            elif line.ingredient_id not in pantry_ids:
+                missing.append(name)
+        return {"have": obj.have_count, "total": obj.total_count, "missing": missing, "assumed": assumed}
 
 class RecipeDetailSerializer(RecipeListSerializer):
     author = serializers.CharField(source="author.username", default=None, read_only=True)

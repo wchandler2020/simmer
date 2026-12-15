@@ -578,11 +578,12 @@ def test_pantry_ranks_by_ingredients_used(seeded):
 
 
 def test_pantry_reports_have_total_and_missing(seeded):
-    chicken = pantry("chicken,lemon,garlic")[0]
-    assert chicken["pantry"]["have"] == 3
-    assert chicken["pantry"]["total"] == 7
-    assert "olive oil" in chicken["pantry"]["missing"]
-    assert "garlic" not in chicken["pantry"]["missing"]
+    chicken = pantry("chicken,lemon,garlic")[0]["pantry"]
+    # 7 lines minus 3 staples (olive oil, salt, black pepper) = 4 that count
+    assert chicken["have"] == 3
+    assert chicken["total"] == 4
+    assert chicken["missing"] == ["dried oregano"]
+    assert set(chicken["assumed"]) == {"olive oil", "salt", "black pepper"}
 
 
 def test_pantry_matches_word_starts_and_plurals(seeded):
@@ -591,8 +592,8 @@ def test_pantry_matches_word_starts_and_plurals(seeded):
 
 
 def test_pantry_ties_go_to_fewer_missing(seeded):
-    # Both use eggs (1 match); cookies need 8 more, Shakshuka 9 more
-    assert [r["slug"] for r in pantry("eggs")] == ["chocolate-chip-cookies", "shakshuka"]
+    # Staples off so the counts are raw: both use eggs (1); cookies need 8 more, Shakshuka 9 more
+    assert [r["slug"] for r in pantry("eggs", staples="false")] == ["chocolate-chip-cookies", "shakshuka"]
 
 
 def test_pantry_with_no_matches(seeded):
@@ -614,5 +615,23 @@ def test_normal_list_has_no_pantry_info(client, seeded):
 
 def test_pantry_search_query_count(seeded, django_assert_max_num_queries):
     # ingredient match + count + page + tags + ingredient lines = 5, however many recipes match
-    with django_assert_max_num_queries(5):
+    with django_assert_max_num_queries(6):
         APIClient().get("/api/recipes/", {"have": "eggs,garlic,onion"})
+        
+def test_staples_false_counts_everything(seeded):
+    chicken = pantry("chicken,lemon,garlic", staples="false")[0]["pantry"]
+    assert chicken["total"] == 7
+    assert "salt" in chicken["missing"]
+    assert chicken["assumed"] == []
+
+
+def test_staples_alone_never_match(seeded):
+    assert pantry("salt") == []  # assumed anyway, so it can't be what makes a recipe match
+    assert len(pantry("salt", staples="false")) == 4  # but it's searchable when staples are off
+
+
+def test_red_bell_pepper_is_not_a_staple(seeded):
+    shakshuka = next(r for r in pantry("eggs") if r["slug"] == "shakshuka")["pantry"]
+    assert "red bell pepper" in shakshuka["missing"]  # exact-name staples: "pepper" didn't swallow it
+    assert "olive oil" in shakshuka["assumed"]
+

@@ -515,3 +515,52 @@ def test_edited_recipe_is_reindexed(cook):
 def test_search_avoids_n_plus_one(seeded, django_assert_max_num_queries):
     with django_assert_max_num_queries(3):
         APIClient().get("/api/recipes/", {"q": "garlic"})
+        
+
+# ---------- Filters ----------
+
+def find(**params):
+    return {r["slug"] for r in APIClient().get("/api/recipes/", params).json()["results"]}
+
+
+def test_filter_by_max_time(seeded):
+    # Totals: chicken 60, shakshuka 35, guacamole 10, cookies 26
+    assert find(max_time=30) == {"classic-guacamole", "chocolate-chip-cookies"}
+
+
+def test_filter_by_course(seeded):
+    assert find(course="breakfast") == {"shakshuka"}
+
+
+def test_filter_by_cuisine_ignores_case(seeded):
+    assert find(cuisine="american") == {"lemon-garlic-roast-chicken", "chocolate-chip-cookies"}
+
+
+def test_multiple_tags_must_all_match(seeded):
+    assert find(tag="vegetarian") == {"shakshuka", "chocolate-chip-cookies"}
+    assert find(tag=["vegetarian", "gluten-free"]) == {"shakshuka"}
+
+
+def test_filters_combine_with_search(seeded):
+    assert find(q="garlic", tag="vegetarian") == {"shakshuka"}
+
+
+def test_bad_filter_values_are_400(client, seeded):
+    assert client.get("/api/recipes/", {"max_time": "abc"}).status_code == 400
+    assert client.get("/api/recipes/", {"course": "brunch"}).status_code == 400
+
+
+def test_filters_dont_affect_detail_urls(client, seeded):
+    assert client.get("/api/recipes/shakshuka/", {"tag": "dessert"}).status_code == 200
+
+
+def test_filter_options(client, seeded):
+    body = client.get("/api/filters/").json()
+    assert len(body["courses"]) == 6
+    assert body["cuisines"] == ["American", "Mexican", "Middle Eastern"]
+    assert {"slug": "vegetarian", "name": "Vegetarian"} in body["tags"]
+
+
+def test_filtered_list_avoids_n_plus_one(seeded, django_assert_max_num_queries):
+    with django_assert_max_num_queries(3):
+        APIClient().get("/api/recipes/", {"tag": "vegetarian", "max_time": "60"})

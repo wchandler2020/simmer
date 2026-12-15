@@ -3,7 +3,7 @@ from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
-from .models import Recipe, RecipeIngredient, SavedRecipe, Review
+from .models import Recipe, RecipeIngredient, SavedRecipe, Review, Tag
 from .permissions import IsAuthorOrReadOnly
 from django.contrib.postgres.search import SearchQuery, SearchRank
 from django.db.models import F
@@ -14,6 +14,8 @@ from .serializers import (
     RecipeWriteSerializer,
     ReviewSerializer
 )
+from rest_framework.exceptions import ValidationError
+from rest_framework.views import APIView
 
 class RecipeViewSet(viewsets.ModelViewSet):
     lookup_field = "slug"
@@ -35,12 +37,39 @@ class RecipeViewSet(viewsets.ModelViewSet):
             review_count=Count("reviews", distinct=True),
         )
         ordering = ["-created_at", "-id"]
-        q = self.request.query_params.get("q", "").strip()
-        if q:
-            query = SearchQuery(q, search_type="websearch", config="english")
-            qs = qs.filter(search_vector=query).annotate(rank=SearchRank(F("search_vector"), query))
-            ordering = ["-rank", *ordering]  # best match first; newest breaks ties
-            
+        params = self.request.query_params
+
+        # Search and filters apply to the LIST only; a detail URL should never 404 because of a stray ?tag=
+        if self.action == "list":
+            q = params.get("q", "").strip()
+            if q:
+                query = SearchQuery(q, search_type="websearch", config="english")
+                qs = qs.filter(search_vector=query).annotate(rank=SearchRank(F("search_vector"), query))
+                ordering = ["-rank", *ordering]  # best match first; newest breaks ties
+
+            max_time = params.get("max_time")
+            if max_time:
+                if not max_time.isdigit():
+                    raise ValidationError({"max_time": "Use a whole number of minutes, like 30."})
+                qs = qs.annotate(total_time=F("prep_minutes") + F("cook_minutes")).filter(
+                    total_time__lte=int(max_time)
+                )
+
+            course = params.get("course")
+            if course:
+                if course not in Recipe.Course.values:
+                    raise ValidationError({"course": f"Choose one of: {', '.join(Recipe.Course.values)}."})
+                qs = qs.filter(course=course)
+
+            cuisine = params.get("cuisine")
+            if cuisine:
+                qs = qs.filter(cuisine__iexact=cuisine)
+
+            for tag in params.getlist("tag"):  # each tag narrows further: vegetarian AND gluten-free
+                qs = qs.filter(tags__slug=tag)
+
+        user = self.request.user
+
         user = self.request.user
         if user.is_authenticated:
             # One extra column, computed inside the same SQL query: "does this user have a save row?"
@@ -127,3 +156,26 @@ class RecipeViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save(user=request.user, recipe=recipe)
         return Response(serializer.data, status=200 if existing else 201)
+    
+
+
+class FilterOptionsView(APIView):
+    """What the filter panel can offer: every course, plus cuisines and tags actually in use."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        cuisines = (
+            Recipe.objects.exclude(cuisine="")
+            .values_list("cuisine", flat=True)
+            .distinct()
+            .order_by("cuisine")
+        )
+        tags = Tag.objects.filter(recipes__isnull=False).distinct().values("slug", "name")
+        return Response(
+            {
+                "courses": [{"value": v, "label": label} for v, label in Recipe.Course.choices],
+                "cuisines": list(cuisines),
+                "tags": list(tags),
+            }
+        )

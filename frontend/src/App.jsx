@@ -7,6 +7,7 @@ import RecipeList from "./pages/RecipeList.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import RecipeFormPage from "./pages/RecipeFormPage.jsx";
 import RecipeBox from "./pages/RecipeBox.jsx";
+import CookMode from "./pages/CookMode.jsx";
 
 function SiteHeader() {
   const { user, loading, logout } = useAuth();
@@ -47,6 +48,7 @@ function App() {
           <Route path="/recipes/new" element={<RecipeFormPage key="new" />} />
           <Route path="/recipes/:slug/edit" element={<RecipeFormPage key="edit" />} />
           <Route path="/box" element={<RecipeBox />} />
+          <Route path="/recipes/:slug/cook" element={<CookMode />} />
           <Route path="*" element={<p className="status">Page not found.</p>} />
         </Routes>
       </main>

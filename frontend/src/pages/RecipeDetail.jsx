@@ -52,6 +52,12 @@ export default function RecipeDetail() {
             <div className="detail-top">
                 <Link to="/" className="back-link">← All recipes</Link>
                 <div className="detail-actions">
+                    <Link
+                        to={`/recipes/${recipe.slug}/cook${factor !== 1 ? `?servings=${shownServings}` : ""}`}
+                        className="button-link"
+                    >
+                        Start cooking
+                    </Link>
                     <SaveButton key={String(recipe.is_saved)} slug={recipe.slug} initialSaved={recipe.is_saved} />
                     {user && user.username === recipe.author && (
                         <Link to={`/recipes/${recipe.slug}/edit`} className="button-link">Edit recipe</Link>

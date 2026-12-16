@@ -6,12 +6,15 @@ import SaveButton from "../components/SaveButton.jsx";
 import Reviews from "../components/Reviews.jsx";
 import Stars from "../components/Stars.jsx";
 
+import { scaleLine } from "../cooking/scale.js";
+
 export default function RecipeDetail() {
     const { user } = useAuth();
     const { slug } = useParams();
     const [recipe, setRecipe] = useState(null);
     const [error, setError] = useState(null);
     const [reloadKey, setReloadKey] = useState(0);
+    const [servings, setServings] = useState(null); // null = the recipe's own serving count
 
     useEffect(() => {
         let ignore = false;
@@ -33,6 +36,10 @@ export default function RecipeDetail() {
     }
     if (error) return <p className="status">Couldn't load recipe: {error}</p>;
     if (!recipe) return <p className="status">Loading…</p>;
+    const baseServings = recipe.servings || 1;
+    const shownServings = servings ?? baseServings;
+    const factor = shownServings / baseServings;
+
 
     return (
         <article>
@@ -66,15 +73,36 @@ export default function RecipeDetail() {
                 <div><dt>Prep</dt><dd>{recipe.prep_minutes} min</dd></div>
                 <div><dt>Cook</dt><dd>{recipe.cook_minutes} min</dd></div>
                 <div><dt>Total</dt><dd>{recipe.total_minutes} min</dd></div>
-                <div><dt>Serves</dt><dd>{recipe.servings}</dd></div>
+                {/* <div><dt>Serves</dt><dd>{recipe.servings}</dd></div> */}
+                <div>
+                    <dt>Serves</dt>
+                    <dd className="servings-stepper">
+                        <button type="button" aria-label="Fewer servings" disabled={shownServings <= 1}
+                            onClick={() => setServings(shownServings - 1)}>−</button>
+                        <span aria-live="polite">{shownServings}</span>
+                        <button type="button" aria-label="More servings" disabled={shownServings >= 99}
+                            onClick={() => setServings(shownServings + 1)}>+</button>
+                    </dd>
+                </div>
             </dl>
 
             <div className="recipe-columns">
                 <section>
                     <h2>Ingredients</h2>
-                    <ul className="ingredients">
+                    {/* <ul className="ingredients">
                         {recipe.ingredients.map((line) => (
                             <li key={line.id}>{line.display}</li>
+                        ))}
+                    </ul> */}
+                    {factor !== 1 && (
+                        <p className="scale-note">
+                            Scaled from {baseServings} servings. Amounts in the steps aren't adjusted.{" "}
+                            <button type="button" className="link-button" onClick={() => setServings(null)}>Reset</button>
+                        </p>
+                    )}
+                    <ul className="ingredients">
+                        {recipe.ingredients.map((line) => (
+                            <li key={line.id}>{scaleLine(line, factor)}</li>
                         ))}
                     </ul>
                 </section>

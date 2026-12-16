@@ -24,6 +24,14 @@ export default function RecipeCard({ recipe }) {
                         {recipe.total_minutes} min · Serves {recipe.servings}
                     </p>
                     <Stars value={recipe.avg_rating} count={recipe.review_count} />
+                    {recipe.pantry && (
+                        <p className="pantry-note">
+                            Uses {recipe.pantry.have} of {recipe.pantry.total}
+                            {recipe.pantry.missing.length > 0
+                                ? ` · Need: ${recipe.pantry.missing.join(", ")}`
+                                : " · You have everything!"}
+                        </p>
+                    )}
                     <ul className="tags">
                         {recipe.tags.map((tag) => (
                             <li key={tag}>{tag}</li>

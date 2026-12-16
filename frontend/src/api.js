@@ -63,7 +63,8 @@ async function request(path, { method = "GET", body, retry = true } = {}) {
 }
 
 // Recipes
-export const fetchRecipes = (page = 1) => request(`/api/recipes/?page=${page}`);
+// export const fetchRecipes = (page = 1) => request(`/api/recipes/?page=${page}`);
+export const fetchRecipes = (query = "") => request(`/api/recipes/${query ? `?${query}` : ""}`);
 export const fetchRecipe = (slug) => request(`/api/recipes/${slug}/`);
 
 // Auth
@@ -89,3 +90,4 @@ export const fetchSavedRecipes = (page = 1) => request(`/api/recipes/?saved=true
 export const fetchReviews = (slug, page = 1) => request(`/api/recipes/${slug}/reviews/?page=${page}`);
 export const saveReview = (slug, data) => request(`/api/recipes/${slug}/reviews/`, { method: "PUT", body: data });
 export const deleteReview = (slug) => request(`/api/recipes/${slug}/reviews/`, { method: "DELETE" });
+export const fetchFilterOptions = () => request("/api/filters/");

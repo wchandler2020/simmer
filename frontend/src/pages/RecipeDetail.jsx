@@ -5,8 +5,8 @@ import { useAuth } from "../auth/useAuth.js";
 import SaveButton from "../components/SaveButton.jsx";
 import Reviews from "../components/Reviews.jsx";
 import Stars from "../components/Stars.jsx";
-
 import { scaleLine } from "../cooking/scale.js";
+import AddToListButton from "../components/AddToListButton.jsx";
 
 export default function RecipeDetail() {
     const { user } = useAuth();
@@ -58,6 +58,7 @@ export default function RecipeDetail() {
                     >
                         Start cooking
                     </Link>
+                    <AddToListButton key={shownServings} slug={recipe.slug} servings={shownServings} />
                     <SaveButton key={String(recipe.is_saved)} slug={recipe.slug} initialSaved={recipe.is_saved} />
                     {user && user.username === recipe.author && (
                         <Link to={`/recipes/${recipe.slug}/edit`} className="button-link">Edit recipe</Link>

@@ -80,6 +80,29 @@ export function normalize(value, unit) {
     return { value, unit }; // eggs, cloves, cans, pinches: just scaled
 }
 
+const FAMILIES = [
+    ["us-volume", US_VOLUME_TSP, "tsp"],
+    ["metric-volume", METRIC_VOLUME_ML, "ml"],
+    ["us-weight", US_WEIGHT_OZ, "oz"],
+    ["metric-weight", METRIC_WEIGHT_G, "g"],
+];
+
+// 2 tbsp -> { family: "us-volume", value: 6, unit: "tsp" }. Counts stay as they are.
+export function toBase(value, unit) {
+    for (const [family, table, base] of FAMILIES) {
+        if (unit in table) return { family, value: value * table[unit], unit: base };
+    }
+    return { family: `count:${unit}`, value, unit };
+}
+
+// (1.5, "cup") -> "1 ½ cups"; (1500, "g") -> "1500 g"; (8, "") -> "8"
+export function formatQuantity(value, unit) {
+    const isMetric = unit in METRIC_VOLUME_ML || unit in METRIC_WEIGHT_G;
+    const amount = isMetric ? formatDecimal(value) : formatFraction(value);
+    const unitText = value > 1 && PLURALS[unit] ? PLURALS[unit] : unit;
+    return [amount, unitText].filter(Boolean).join(" ");
+}
+
 // One ingredient line, scaled by `factor` (1 = as written)
 export function scaleLine(line, factor) {
     if (line.quantity == null) return line.display; // "salt, to taste" never changes
@@ -87,10 +110,11 @@ export function scaleLine(line, factor) {
     const scaled = line.quantity * factor;
     const { value, unit } = factor === 1 ? { value: scaled, unit: line.unit } : normalize(scaled, line.unit);
 
-    const isMetric = unit in METRIC_VOLUME_ML || unit in METRIC_WEIGHT_G;
-    const amount = isMetric ? formatDecimal(value) : formatFraction(value);
-    const unitText = value > 1 && PLURALS[unit] ? PLURALS[unit] : unit;
+    // const isMetric = unit in METRIC_VOLUME_ML || unit in METRIC_WEIGHT_G;
+    // const amount = isMetric ? formatDecimal(value) : formatFraction(value);
+    // const unitText = value > 1 && PLURALS[unit] ? PLURALS[unit] : unit;
 
-    const text = [amount, unitText, line.ingredient].filter(Boolean).join(" ");
+    // const text = [amount, unitText, line.ingredient].filter(Boolean).join(" ");
+    const text = `${formatQuantity(value, unit)} ${line.ingredient}`;
     return line.note ? `${text}, ${line.note}` : text;
 }

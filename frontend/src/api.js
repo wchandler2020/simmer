@@ -91,3 +91,10 @@ export const fetchReviews = (slug, page = 1) => request(`/api/recipes/${slug}/re
 export const saveReview = (slug, data) => request(`/api/recipes/${slug}/reviews/`, { method: "PUT", body: data });
 export const deleteReview = (slug) => request(`/api/recipes/${slug}/reviews/`, { method: "DELETE" });
 export const fetchFilterOptions = () => request("/api/filters/");
+export const fetchShoppingList = () => request("/api/shopping-list/");
+export const addToShoppingList = (slug, servings) =>
+    request("/api/shopping-list/recipes/", { method: "POST", body: { slug, servings } });
+export const removeFromShoppingList = (slug) => request(`/api/shopping-list/recipes/${slug}/`, { method: "DELETE" });
+export const setItemChecked = (ingredientId, checked) =>
+    request("/api/shopping-list/check/", { method: "POST", body: { ingredient_id: ingredientId, checked } });
+export const clearShoppingList = () => request("/api/shopping-list/", { method: "DELETE" });

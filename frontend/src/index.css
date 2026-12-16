@@ -911,6 +911,92 @@ button[type="submit"]:disabled {
   font-family: var(--serif);
 }
 
+/* Shopping list */
+.shopping {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 2.5rem;
+  margin-top: 1.5rem;
+}
+
+.shopping h2 {
+  font-family: var(--serif);
+}
+
+.shopping-items {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.shopping-items label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.6rem 0.5rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.shopping-items label:hover {
+  background: #fff;
+}
+
+.shopping-items input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.15rem;
+  accent-color: var(--accent);
+}
+
+.item-text {
+  display: block;
+  font-size: 1.05rem;
+}
+
+.item-from {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.shopping-items li.checked .item-text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.staples {
+  margin-top: 1.5rem;
+}
+
+.staples summary {
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.shopping-recipes {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.shopping-recipes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+@media (max-width: 720px) {
+  .shopping {
+    grid-template-columns: 1fr;
+  }
+}
+
 @keyframes timer-pulse {
   50% {
     transform: scale(1.02);

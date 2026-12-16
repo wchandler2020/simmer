@@ -137,3 +137,8 @@ def test_page_without_a_recipe():
 def test_total_time_used_when_prep_and_cook_are_missing():
     draft = to_draft({"@type": "Recipe", "name": "Quick", "totalTime": "PT20M"})
     assert (draft["prep_minutes"], draft["cook_minutes"]) == (0, 20)
+    
+def test_paragraphs_inside_a_step_become_separate_steps():
+    # Seen on a real site: one HowToStep holding two <p> paragraphs
+    steps = [{"@type": "HowToStep", "text": "<p>Marinate the chicken.</p><p>Heat the oil to 350°F.</p>"}]
+    assert parse_instructions(steps) == ["Marinate the chicken.", "Heat the oil to 350°F."]

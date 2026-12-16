@@ -12,6 +12,8 @@ from html.parser import HTMLParser
 # ---------- Text cleanup ----------
 
 TAG_RE = re.compile(r"<[^>]+>")
+# Paragraphs and line breaks inside a step's HTML should become separate steps
+BLOCK_BREAK_RE = re.compile(r"<\s*(?:br\s*/?|/p|/li|/div)\s*>", re.IGNORECASE)
 
 
 def clean_text(value):
@@ -193,7 +195,11 @@ def parse_instructions(value):
     steps = []
 
     def walk(node):
+        # if isinstance(node, str):
+        #     steps.extend(clean_text(part) for part in node.split("\n") if clean_text(part))
+            
         if isinstance(node, str):
+            node = BLOCK_BREAK_RE.sub("\n", node)
             steps.extend(clean_text(part) for part in node.split("\n") if clean_text(part))
         elif isinstance(node, list):
             for item in node:
@@ -205,6 +211,8 @@ def parse_instructions(value):
                 walk(node["text"])
             elif node.get("name"):
                 walk(node["name"])
+                
+        
 
     walk(value)
     return steps

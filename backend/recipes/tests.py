@@ -635,3 +635,4 @@ def test_red_bell_pepper_is_not_a_staple(seeded):
     assert "red bell pepper" in shakshuka["missing"]  # exact-name staples: "pepper" didn't swallow it
     assert "olive oil" in shakshuka["assumed"]
 
+

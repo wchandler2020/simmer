@@ -18,6 +18,10 @@ from .serializers import (
 )
 from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
+
+from .fetching import ImportFailed, fetch_page
+from .importers import extract_recipe, to_draft
 
 PANTRY_STAPLES = [
         "salt", "kosher salt", "sea salt",
@@ -32,6 +36,7 @@ class RecipeViewSet(viewsets.ModelViewSet):
     lookup_field = "slug"
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
     # Things nearly every kitchen has. Exact names only: "pepper" must not swallow "red bell pepper".
+    throttle_scope = None  # only the import action sets this (to "recipe_import")
     
     def get_queryset(self):
         qs = Recipe.objects.prefetch_related("tags").annotate(
@@ -212,6 +217,32 @@ class RecipeViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save(user=request.user, recipe=recipe)
         return Response(serializer.data, status=200 if existing else 201)
+    
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="import",
+        permission_classes=[permissions.IsAuthenticated],
+        throttle_classes=[ScopedRateThrottle],
+        throttle_scope="recipe_import",
+    )
+    def import_recipe(self, request):
+        """POST {"url": "..."} -> an unsaved draft for the New Recipe form to review."""
+        url = str(request.data.get("url", "")).strip()
+        if not url:
+            return Response({"detail": "Paste a link to a recipe."}, status=400)
+        try:
+            page, final_url = fetch_page(url)
+        except ImportFailed as problem:
+            return Response({"detail": str(problem)}, status=400)
+
+        recipe = extract_recipe(page)
+        if recipe is None:
+            return Response(
+                {"detail": "We couldn't find a recipe on that page. You can add it by hand."},
+                status=422,
+            )
+        return Response(to_draft(recipe, source_url=final_url))
     
 
 

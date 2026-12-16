@@ -71,7 +71,7 @@ class RecipeDetailSerializer(RecipeListSerializer):
 
     class Meta(RecipeListSerializer.Meta):
         fields = RecipeListSerializer.Meta.fields + [
-            "prep_minutes", "cook_minutes", "author",
+            "prep_minutes", "cook_minutes", "author", "source_url",
             "ingredients", "steps", "created_at", "updated_at",
         ]
         
@@ -103,7 +103,7 @@ class RecipeWriteSerializer(serializers.ModelSerializer):
         model = Recipe
         fields = [
             "title", "description", "course", "cuisine",
-            "prep_minutes", "cook_minutes", "servings",
+            "prep_minutes", "cook_minutes", "servings", "source_url",
             "tags", "ingredients", "steps",
         ]
 

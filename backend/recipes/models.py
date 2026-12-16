@@ -51,6 +51,8 @@ def recipe_thumb_path(instance, filename):
     return f"recipes/thumbs/{uuid4().hex}.jpg"
 
 
+RESERVED_SLUGS = {"new", "import"}  # already URLs: /recipes/new (React) and /api/recipes/import/
+
 class Recipe(models.Model):
     class Course(models.TextChoices):
         BREAKFAST = "breakfast", "Breakfast"
@@ -63,6 +65,7 @@ class Recipe(models.Model):
     title = models.CharField(max_length=200)
     hero_image = models.ImageField(upload_to=recipe_image_path, blank=True, validators=[validate_image_upload])
     hero_thumbnail = models.ImageField(upload_to=recipe_thumb_path, blank=True, editable=False)
+    source_url = models.URLField(max_length=500, blank=True)  # where an imported recipe came from
     slug = models.SlugField(max_length=220, unique=True, blank=True)
     description = models.TextField(blank=True)
     search_vector = SearchVectorField(null=True, editable=False)
@@ -120,9 +123,9 @@ class Recipe(models.Model):
         if not self.slug:
             base = slugify(self.title)
             slug, n = base, 2
-            while Recipe.objects.filter(slug=slug).exists():
+            while slug in RESERVED_SLUGS or Recipe.objects.filter(slug=slug).exists():
                 slug, n = f"{base}-{n}", n + 1
-            self.slug = slug     
+            self.slug = slug   
         # A freshly uploaded file isn't "committed" to storage yet. That's how we spot new uploads
         if self.hero_image and not getattr(self.hero_image, "_committed", True):
             main, thumb = process_upload(self.hero_image)

@@ -7,3 +7,6 @@ pytest>=8.3
 pytest-django>=4.9
 Pillow>=11.0
 requests>=2.32
+gunicorn>=23.0
+whitenoise>=6.8
+dj-database-url>=2.3

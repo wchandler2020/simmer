@@ -15,6 +15,7 @@ export default function RecipeCard({ recipe }) {
                     )}
                 </div>
                 <div className="card-body">
+                    {recipe.reason && <p className="card-reason">{recipe.reason}</p>}
                     <p className="eyebrow">
                         {recipe.course}
                         {recipe.cuisine && ` · ${recipe.cuisine}`}

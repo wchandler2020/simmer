@@ -7,6 +7,7 @@ import Reviews from "../components/Reviews.jsx";
 import Stars from "../components/Stars.jsx";
 import { scaleLine } from "../cooking/scale.js";
 import AddToListButton from "../components/AddToListButton.jsx";
+import { MoreLikeThis } from "../components/RecipeShelves.jsx";
 
 export default function RecipeDetail() {
     const { user } = useAuth();
@@ -135,6 +136,7 @@ export default function RecipeDetail() {
                     </ol>
                 </section>
             </div>
+            <MoreLikeThis slug={recipe.slug} />
             <Reviews slug={recipe.slug} recipeAuthor={recipe.author} onChange={() => setReloadKey((k) => k + 1)} />
         </article>
     );

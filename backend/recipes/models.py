@@ -51,7 +51,7 @@ def recipe_thumb_path(instance, filename):
     return f"recipes/thumbs/{uuid4().hex}.jpg"
 
 
-RESERVED_SLUGS = {"new", "import"}  # already URLs: /recipes/new (React) and /api/recipes/import/
+RESERVED_SLUGS = {"new", "import", "for-you"} # already URLs: /recipes/new (React) and /api/recipes/import/
 
 class Recipe(models.Model):
     class Course(models.TextChoices):

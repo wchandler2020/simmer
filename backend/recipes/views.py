@@ -22,6 +22,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from .fetching import ImportFailed, fetch_page
 from .importers import extract_recipe, to_draft
+from . import recommendations
 
 PANTRY_STAPLES = [
         "salt", "kosher salt", "sea salt",
@@ -243,6 +244,26 @@ class RecipeViewSet(viewsets.ModelViewSet):
                 status=422,
             )
         return Response(to_draft(recipe, source_url=final_url))
+    
+    def _cards_with_reasons(self, pairs):
+        """Recipe cards plus a 'reason' line each."""
+        data = RecipeListSerializer(
+            [recipe for recipe, _ in pairs], many=True, context=self.get_serializer_context()
+        ).data
+        for card, (_, reason) in zip(data, pairs):
+            card["reason"] = reason
+        return Response(data)
+
+    @action(detail=True, methods=["get"])
+    def similar(self, request, slug=None):
+        """GET /api/recipes/<slug>/similar/ -> the 'More like this' shelf."""
+        recipe = self.get_object()
+        return self._cards_with_reasons(recommendations.similar_to(recipe, self.get_queryset()))
+
+    @action(detail=False, methods=["get"], url_path="for-you")
+    def for_you(self, request):
+        """GET /api/recipes/for-you/ -> personal picks, or popular ones when logged out."""
+        return self._cards_with_reasons(recommendations.for_user(request.user, self.get_queryset()))
     
 
 

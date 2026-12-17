@@ -5,6 +5,7 @@ import { fetchRecipes } from "../api.js";
 import { useAuth } from "../auth/useAuth.js";
 import RecipeCard from "../components/RecipeCard.jsx";
 import SearchPanel from "../components/SearchPanel.jsx";
+import { ForYou } from "../components/RecipeShelves.jsx";
 
 const PAGE_SIZE = 12; // matches PAGE_SIZE in Django settings
 
@@ -51,6 +52,7 @@ export default function RecipeList() {
             <h1 className="page-title">Recipes</h1>
             {/* The key resets the text boxes when the URL's q/have change (Clear all, back button) */}
             <SearchPanel key={`${searchParams.get("q") ?? ""}|${searchParams.get("have") ?? ""}`} />
+            {!isFiltered && <ForYou />}
 
             {error && <p className="form-error">{error}</p>}
             {!data && !error && <p className="status">Loading recipes…</p>}

@@ -98,3 +98,4 @@ export const removeFromShoppingList = (slug) => request(`/api/shopping-list/reci
 export const setItemChecked = (ingredientId, checked) =>
     request("/api/shopping-list/check/", { method: "POST", body: { ingredient_id: ingredientId, checked } });
 export const clearShoppingList = () => request("/api/shopping-list/", { method: "DELETE" });
+export const importRecipe = (url) => request("/api/recipes/import/", { method: "POST", body: { url } });

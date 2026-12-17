@@ -75,6 +75,14 @@ export default function RecipeDetail() {
             <h1 className="page-title">{recipe.title}</h1>
             <Stars value={recipe.avg_rating} count={recipe.review_count} />
             {recipe.description && <p className="lede">{recipe.description}</p>}
+            {recipe.source_url && (
+                <p className="source-credit">
+                    Adapted from{" "}
+                    <a href={recipe.source_url} target="_blank" rel="noopener noreferrer">
+                        {new URL(recipe.source_url).hostname.replace(/^www\./, "")}
+                    </a>
+                </p>
+            )}
 
             <dl className="meta">
                 <div><dt>Prep</dt><dd>{recipe.prep_minutes} min</dd></div>

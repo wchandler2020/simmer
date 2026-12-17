@@ -27,6 +27,7 @@ export const emptyForm = () => ({
     cook_minutes: "",
     servings: "4",
     tags: "",
+    source_url: "",
     ingredients: [blankIngredient()],
     steps: [blankStep()],
 });
@@ -42,6 +43,7 @@ export function fromRecipe(recipe) {
         cook_minutes: String(recipe.cook_minutes),
         servings: String(recipe.servings),
         tags: recipe.tags.join(", "),
+        source_url: recipe.source_url ?? "",
         ingredients: recipe.ingredients.map((line) => ({
             key: newKey(),
             ingredient: line.ingredient,
@@ -68,6 +70,7 @@ export function toPayload(form) {
         cook_minutes: Number(form.cook_minutes) || 0,
         servings: Number(form.servings) || 1,
         tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
+        source_url: form.source_url,
         ingredients: form.ingredients
             .filter((line) => line.ingredient.trim()) // skip blank rows
             .map((line) => ({

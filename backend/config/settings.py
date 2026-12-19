@@ -148,6 +148,21 @@ STORAGES = {
     },
 }
 
+# In production, uploads go to S3-compatible object storage (Backblaze B2) instead of local disk
+if os.environ.get("AWS_STORAGE_BUCKET_NAME"):
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": os.environ["AWS_STORAGE_BUCKET_NAME"],
+            "endpoint_url": os.environ["AWS_S3_ENDPOINT_URL"],
+            "access_key": os.environ["AWS_ACCESS_KEY_ID"],
+            "secret_key": os.environ["AWS_SECRET_ACCESS_KEY"],
+            "querystring_auth": False,  # public bucket: plain, permanent photo URLs
+            "file_overwrite": False,    # never replace a file that already has the same name
+            "default_acl": None,        # B2 sets access per bucket, not per file
+        },
+    }
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
